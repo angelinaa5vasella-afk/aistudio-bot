@@ -25,6 +25,7 @@ load_dotenv()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0")) or None
+ADMIN_PANEL_TOKEN = os.getenv("ADMIN_PANEL_TOKEN")
 
 # Токен Crypto Pay API из @CryptoBot → Crypto Pay → My Apps → API-token
 CRYPTOPAY_API_TOKEN = os.getenv("PAYMENT_PROVIDER_TOKEN")
@@ -507,6 +508,119 @@ busy_users = set()  # tg_id, сейчас выполняется запрос
 last_request_at = {}  # tg_id -> datetime
 
 
+
+
+def get_admin_stats() -> dict:
+    cur.execute("SELECT COUNT(*) as c FROM users")
+    users_count = cur.fetchone()["c"]
+
+    cur.execute(
+        "SELECT COUNT(*) as c FROM users WHERE plan IS NOT NULL AND sub_until IS NOT NULL"
+    )
+    subs_count = cur.fetchone()["c"]
+
+    cur.execute("SELECT COUNT(*) as c FROM works")
+    works_count = cur.fetchone()["c"]
+
+    cur.execute(
+        "SELECT COUNT(*) as c FROM users WHERE sub_until IS NOT NULL AND sub_until > ?",
+        (datetime.utcnow().isoformat(),),
+    )
+    active_subs_count = cur.fetchone()["c"]
+
+    return {
+        "users_count": users_count,
+        "subs_count": subs_count,
+        "active_subs_count": active_subs_count,
+        "works_count": works_count,
+    }
+
+
+def get_recent_users(limit: int = 20):
+    cur.execute(
+        """
+        SELECT tg_id, username, first_name, plan, sub_until, created_at
+        FROM users
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    )
+    return cur.fetchall()
+
+
+def render_admin_html(stats: dict, users) -> str:
+    rows = []
+    for user in users:
+        username = f"@{user['username']}" if user["username"] else "—"
+        first_name = user["first_name"] or "—"
+        plan = user["plan"] or "free"
+        sub_until = user["sub_until"] or "—"
+        created_at = user["created_at"] or "—"
+        rows.append(
+            f"<tr><td>{user['tg_id']}</td><td>{username}</td><td>{first_name}</td><td>{plan}</td>"
+            f"<td>{sub_until}</td><td>{created_at}</td></tr>"
+        )
+
+    users_table = "\n".join(rows) or "<tr><td colspan='6'>Пока нет пользователей</td></tr>"
+
+    return f"""
+    <!doctype html>
+    <html lang="ru">
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <title>AI Studio — Admin</title>
+      <style>
+        body {{ font-family: Arial, sans-serif; margin: 24px; background: #0b1020; color: #e4e8f7; }}
+        .cards {{ display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; margin-bottom: 20px; }}
+        .card {{ background: #151d36; border: 1px solid #273055; border-radius: 12px; padding: 14px; }}
+        .muted {{ color: #9aa7d6; font-size: 12px; }}
+        .value {{ font-size: 28px; font-weight: bold; margin-top: 6px; }}
+        table {{ width: 100%; border-collapse: collapse; background: #111830; border-radius: 10px; overflow: hidden; }}
+        th, td {{ padding: 10px; border-bottom: 1px solid #273055; text-align: left; font-size: 14px; }}
+        th {{ background: #151d36; }}
+        code {{ background: #1f2a4d; padding: 2px 6px; border-radius: 6px; }}
+      </style>
+    </head>
+    <body>
+      <h1>🛠 AI Studio — админ-панель</h1>
+      <p class="muted">Открой по ссылке <code>/admin?token=YOUR_ADMIN_PANEL_TOKEN</code>.</p>
+      <div class="cards">
+        <div class="card"><div class="muted">Пользователей</div><div class="value">{stats['users_count']}</div></div>
+        <div class="card"><div class="muted">Подписок (всего)</div><div class="value">{stats['subs_count']}</div></div>
+        <div class="card"><div class="muted">Подписок (активных)</div><div class="value">{stats['active_subs_count']}</div></div>
+        <div class="card"><div class="muted">Работ в БД</div><div class="value">{stats['works_count']}</div></div>
+      </div>
+      <h2>Последние пользователи</h2>
+      <table>
+        <thead><tr><th>TG ID</th><th>Username</th><th>Имя</th><th>Тариф</th><th>Подписка до</th><th>Создан</th></tr></thead>
+        <tbody>{users_table}</tbody>
+      </table>
+    </body>
+    </html>
+    """
+
+
+async def admin_http_panel(request):
+    if not ADMIN_PANEL_TOKEN:
+        return web.Response(
+            status=503,
+            text=(
+                "ADMIN_PANEL_TOKEN не задан. Добавь переменную окружения и открой /admin?token=..."
+            ),
+        )
+
+    token = request.query.get("token")
+    if token != ADMIN_PANEL_TOKEN:
+        return web.Response(status=401, text="Unauthorized")
+
+    stats = get_admin_stats()
+    users = get_recent_users()
+    html = render_admin_html(stats, users)
+    return web.Response(text=html, content_type="text/html")
+
+
 def is_too_fast(tg_id: int, cooldown_sec: int = 3) -> bool:
     now = datetime.utcnow()
     last = last_request_at.get(tg_id)
@@ -949,19 +1063,12 @@ async def btn_help(message: types.Message):
 async def btn_admin_panel(message: types.Message):
     if message.from_user.id != ADMIN_ID:
         return
-    cur.execute("SELECT COUNT(*) as c FROM users")
-    users_count = cur.fetchone()["c"]
-    cur.execute(
-        "SELECT COUNT(*) as c FROM users WHERE plan IS NOT NULL AND sub_until IS NOT NULL"
-    )
-    subs_count = cur.fetchone()["c"]
-    cur.execute("SELECT COUNT(*) as c FROM works")
-    works_count = cur.fetchone()["c"]
+    stats = get_admin_stats()
     text_lines = [
         "🛠 <b>Админ-панель</b>\n",
-        f"👤 Пользователей: <b>{users_count}</b>",
-        f"💳 С подпиской: <b>{subs_count}</b>",
-        f"📂 Работ в БД: <b>{works_count}</b>",
+        f"👤 Пользователей: <b>{stats['users_count']}</b>",
+        f"💳 С подпиской: <b>{stats['subs_count']}</b>",
+        f"📂 Работ в БД: <b>{stats['works_count']}</b>",
         "",
         "Команды:",
         "/give_sub tg_id plan [days] — выдать/продлить подписку",
@@ -1190,8 +1297,9 @@ async def _health(request):
 def run_keepalive():
     app = web.Application()
     app.router.add_get("/", _health)
+    app.router.add_get("/admin", admin_http_panel)
     port = int(os.getenv("PORT", "8080"))
-    web.run_app(app, port=port)
+    web.run_app(app, port=port, handle_signals=False)
 
 
 if __name__ == "__main__":
