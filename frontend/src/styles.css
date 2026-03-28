@@ -1,0 +1,135 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0d12;
+  --card: #151926;
+  --card-border: #242b3f;
+  --text: #e9edf9;
+  --muted: #9aa3bf;
+  --accent: #6b7cff;
+  --accent-hover: #8592ff;
+  --danger: #ff5d7d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at top, #141a2b 0%, var(--bg) 35%);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+.app {
+  padding: 16px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.header {
+  margin-bottom: 16px;
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card {
+  background: linear-gradient(180deg, #171c2c 0%, #121623 100%);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.center {
+  text-align: center;
+}
+
+.btn {
+  border: 1px solid #333c58;
+  border-radius: 10px;
+  background: #1a2032;
+  color: var(--text);
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.badge {
+  background: #1f2640;
+  border: 1px solid #394169;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.alert {
+  background: rgba(255, 93, 125, 0.1);
+  color: #ff90a6;
+  border: 1px solid rgba(255, 93, 125, 0.3);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.players {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.players li {
+  display: flex;
+  justify-content: space-between;
+  background: #101525;
+  border: 1px solid #2c3550;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.status {
+  font-size: 12px;
+}
+
+.status.ready {
+  color: #66ffa8;
+}
+
+.status.wait {
+  color: #ffc266;
+}
